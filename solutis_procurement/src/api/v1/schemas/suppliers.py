@@ -141,6 +141,7 @@ class SupplierOut(CamelSchema):
     updated_at: str | None = None
     situation: SupplierSituationOut | None = None
     responsibility_matrix: dict[str, Any] | None = None
+    notes: str | None = None
 
 
 class SupplierStatusSummaryOut(CamelSchema):
@@ -370,6 +371,16 @@ class SupplierCreateIn(CamelSchema):
         default=None,
         validation_alias=AliasChoices("type", "type_id"),
     )
+    situation_id: int | None = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            "situation", "situation_id", "status", "status_id"
+        ),
+    )
+    notes: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("notes", "observations", "observacoes"),
+    )
     address: AddressPayload | None = None
     contact: ContactPayload | None = None
     payment_details: PaymentDetailsPayload | None = None
@@ -402,6 +413,16 @@ class SupplierUpdateIn(CamelSchema):
     type_id: int | None = Field(
         default=None,
         validation_alias=AliasChoices("type", "type_id"),
+    )
+    situation_id: int | None = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            "situation", "situation_id", "status", "status_id"
+        ),
+    )
+    notes: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("notes", "observations", "observacoes"),
     )
     address: AddressPayload | None = None
     contact: ContactPayload | None = None
@@ -445,6 +466,7 @@ def serialize_supplier(instance: Supplier) -> dict[str, Any]:
         "tradeName": instance.trade_name,
         "legalName": instance.legal_name,
         "taxId": instance.tax_id,
+        "notes": instance.notes or "",
         "stateBusinessRegistration": instance.state_business_registration,
         "municipalBusinessRegistration": instance.municipal_business_registration,
         "address": _serialize_model(instance.address),

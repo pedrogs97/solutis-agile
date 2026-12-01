@@ -4,6 +4,7 @@ from src.supplier.models.approval_workflow import ApprovalFlow, ApprovalStep, Ap
 from src.supplier.models.attachments import (
     SupplierAttachment,
     SupplierAttachmentHistory,
+    SupplierExcludedAttachmentType,
 )
 from src.supplier.models.domain import (
     DomAttachmentType,
@@ -88,6 +89,7 @@ __all__ = [
     "SupplierAttachmentHistory",
     "SupplierEvaluation",
     "SupplierEvaluationYearCycle",
+    "SupplierExcludedAttachmentType",
     "SupplierSituation",
     "SupplierTotvs",
     "SupplierTypeTotvs",

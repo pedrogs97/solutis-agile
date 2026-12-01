@@ -367,11 +367,20 @@ class DomAttachmentType(models.Model):
         related_name="attachment_types",
         help_text="Nível de Risco associado ao tipo de anexo",
         null=True,
+        blank=True,
     )
     name = models.CharField(
         max_length=255,
         help_text="Nome do tipo de anexo",
         unique=False,
+    )
+    supplier = models.ForeignKey(
+        "supplier.Supplier",
+        on_delete=models.CASCADE,
+        related_name="custom_attachment_types",
+        null=True,
+        blank=True,
+        help_text="Fornecedor específico deste tipo de anexo (se customizado)",
     )
 
     class Meta:

@@ -1,5 +1,7 @@
 """Smoke tests for Ninja API v1 endpoints."""
 
+from decimal import Decimal
+
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from model_bakery import baker
@@ -15,11 +17,12 @@ from src.supplier.models.domain import (
     DomPaymentMethod,
     DomPixType,
     DomRiskLevel,
+    DomSupplierSituation,
     DomTypeSupplier,
 )
 from src.supplier.models.evaluation import EvaluationCriterion, SupplierEvaluation
 from src.supplier.models.responsibility_matrix import ResponsibilityMatrix
-from src.supplier.models.supplier import Supplier
+from src.supplier.models.supplier import Supplier, SupplierSituation
 
 
 def _auth_client(group: str = "Compras") -> APIClient:
@@ -807,3 +810,168 @@ def test_legacy_drf_supplier_routes_are_not_exposed_anymore():
     for path in legacy_paths:
         response = client.get(path)
         assert response.status_code == status.HTTP_404_NOT_FOUND
+
+
+@pytest.mark.django_db
+def test_ninja_v1_supplier_status_update_and_notes():
+    client = _auth_client()
+    status_pendente = DomSupplierSituation.objects.filter(name="PENDENTE").first()
+    if not status_pendente:
+        status_pendente = DomSupplierSituation.objects.create(name="PENDENTE")
+    status_ativo = DomSupplierSituation.objects.filter(name="ATIVO").first()
+    if not status_ativo:
+        status_ativo = DomSupplierSituation.objects.create(name="ATIVO")
+
+    supplier = baker.make(
+        Supplier,
+        legal_name="Fornecedor Status e Observacao",
+        tax_id="99887766000122",
+        category=baker.make(DomCategory, name="Categoria Teste"),
+        type=baker.make(DomTypeSupplier, name="Tipo Teste"),
+    )
+    SupplierSituation.objects.create(supplier=supplier, status=status_pendente)
+    assert supplier.situation.status.name == "PENDENTE"
+
+    # Patch with status ATIVO and notes
+    patch_response = client.patch(
+        f"/api/v1/suppliers/{supplier.pk}/",
+        {
+            "situation": status_ativo.pk,
+            "notes": "Observação importante sobre o fornecedor",
+        },
+        format="json",
+    )
+    assert patch_response.status_code == status.HTTP_200_OK
+    data = patch_response.json()
+    assert data["situation"]["status"]["name"] == "ATIVO"
+    assert data["notes"] == "Observação importante sobre o fornecedor"
+
+    # Verify GET returns updated status and notes
+    get_response = client.get(f"/api/v1/suppliers/{supplier.pk}/")
+    assert get_response.status_code == status.HTTP_200_OK
+    get_data = get_response.json()
+    assert get_data["situation"]["status"]["name"] == "ATIVO"
+    assert get_data["notes"] == "Observação importante sobre o fornecedor"
+
+
+@pytest.mark.django_db
+def test_ninja_v1_save_contract_value_without_preexisting_payment_details():
+    client = _auth_client()
+    supplier = Supplier.objects.create(
+        legal_name="DOMINGUES, CEARA & PIETROBON ADVOGADOS",
+        tax_id="67542036000178",
+        trade_name="DOMINGUES ADVOGADOS",
+        payment_details=None,
+        contract=None,
+    )
+    assert supplier.payment_details is None
+
+    patch_response = client.patch(
+        f"/api/v1/suppliers/{supplier.pk}/",
+        {
+            "paymentDetails": {
+                "contractTotalValue": 15000.50,
+                "contractMonthlyValue": 1250.00,
+                "paymentDate": "05 de cada mês",
+            },
+            "contract": {
+                "objectContract": "Assessoria Jurídica",
+                "contractStartDate": "",
+                "contractEndDate": "",
+            },
+        },
+        format="json",
+    )
+    assert patch_response.status_code == status.HTTP_200_OK
+
+    supplier.refresh_from_db()
+    assert supplier.payment_details is not None
+    assert supplier.payment_details.contract_total_value == Decimal("15000.50")
+    assert supplier.payment_details.contract_monthly_value == Decimal("1250.00")
+    assert supplier.contract is not None
+    assert supplier.contract.object_contract == "Assessoria Jurídica"
+    assert supplier.contract.contract_start_date is None
+
+
+@pytest.mark.django_db
+def test_ninja_v1_custom_attachment_type_per_supplier_and_exemptions():
+    client = _auth_client()
+    risk_level = DomRiskLevel.objects.get_or_create(name="ALTO")[0]
+    supplier_1 = baker.make(
+        Supplier,
+        legal_name="Fornecedor 1",
+        tax_id="11111111000101",
+        risk_level=risk_level,
+    )
+    supplier_2 = baker.make(
+        Supplier,
+        legal_name="Fornecedor 2",
+        tax_id="22222222000102",
+        risk_level=risk_level,
+    )
+
+    # 1. Create a global attachment type for risk_level
+    global_type = DomAttachmentType.objects.create(
+        name="Certidão Negativa Federal",
+        risk_level=risk_level,
+        supplier=None,
+    )
+
+    # 2. Create custom attachment type for supplier_1
+    create_res = client.post(
+        "/api/v1/attachment-types/",
+        {
+            "name": "Documento Exclusivo Fornecedor 1",
+            "riskLevel": risk_level.pk,
+            "supplierId": supplier_1.pk,
+        },
+        format="json",
+    )
+    assert create_res.status_code == status.HTTP_201_CREATED
+    custom_type_id = create_res.json()["id"]
+
+    # 3. List attachment types for supplier_1: should see both global and custom
+    res_s1 = client.get(
+        f"/api/v1/attachment-types/?risk_level={risk_level.pk}&supplier_id={supplier_1.pk}"
+    )
+    assert res_s1.status_code == status.HTTP_200_OK
+    s1_ids = [item["id"] for item in res_s1.json()]
+    assert global_type.pk in s1_ids
+    assert custom_type_id in s1_ids
+
+    # 4. List attachment types for supplier_2: should see global, but NOT supplier_1's custom
+    res_s2 = client.get(
+        f"/api/v1/attachment-types/?risk_level={risk_level.pk}&supplier_id={supplier_2.pk}"
+    )
+    assert res_s2.status_code == status.HTTP_200_OK
+    s2_ids = [item["id"] for item in res_s2.json()]
+    assert global_type.pk in s2_ids
+    assert custom_type_id not in s2_ids
+
+    # 5. Exempt global_type for supplier_1
+    del_res = client.delete(
+        f"/api/v1/attachment-types/{global_type.pk}/?supplier_id={supplier_1.pk}"
+    )
+    assert del_res.status_code == status.HTTP_204_NO_CONTENT
+
+    # Verify global_type is exempt for supplier_1
+    res_s1_after = client.get(
+        f"/api/v1/attachment-types/?risk_level={risk_level.pk}&supplier_id={supplier_1.pk}"
+    )
+    s1_ids_after = [item["id"] for item in res_s1_after.json()]
+    assert global_type.pk not in s1_ids_after
+    assert custom_type_id in s1_ids_after
+
+    # Verify global_type is STILL visible for supplier_2!
+    res_s2_after = client.get(
+        f"/api/v1/attachment-types/?risk_level={risk_level.pk}&supplier_id={supplier_2.pk}"
+    )
+    s2_ids_after = [item["id"] for item in res_s2_after.json()]
+    assert global_type.pk in s2_ids_after
+
+    # 6. Delete custom_type for supplier_1
+    del_custom = client.delete(
+        f"/api/v1/attachment-types/{custom_type_id}/?supplier_id={supplier_1.pk}"
+    )
+    assert del_custom.status_code == status.HTTP_204_NO_CONTENT
+    assert not DomAttachmentType.objects.filter(pk=custom_type_id).exists()

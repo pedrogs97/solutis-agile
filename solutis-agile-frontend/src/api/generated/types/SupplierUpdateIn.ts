@@ -25,6 +25,8 @@ export type SupplierUpdateIn = {
   category?: number | null
   riskLevel?: number | null
   type?: number | null
+  situation?: number | null
+  notes?: string | null
   address?: AddressPayload | null
   contact?: ContactPayload | null
   paymentDetails?: PaymentDetailsPayload | null

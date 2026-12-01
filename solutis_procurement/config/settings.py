@@ -211,7 +211,14 @@ STATIC_ROOT = os.path.join(BASE_DIR, "staticfiles")
 # Media files (User uploaded files)
 MEDIA_URL = "/media/"
 # Em produção usa o mount S3 em /storage, em desenvolvimento usa storage local
-MEDIA_ROOT = os.path.join(BASE_DIR, "storage") if DEBUG else "/storage"
+MEDIA_ROOT = os.getenv(
+    "MEDIA_ROOT",
+    (
+        os.path.join(BASE_DIR, "storage")
+        if (DEBUG or "pytest" in sys.modules or "test" in sys.argv)
+        else "/storage"
+    ),
+)
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field

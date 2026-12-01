@@ -25,6 +25,7 @@ from src.supplier.models.attachments import (
     DomAttachmentType,
     SupplierAttachment,
     SupplierAttachmentHistory,
+    SupplierExcludedAttachmentType,
 )
 from src.supplier.models.domain import DomRiskLevel
 from src.supplier.models.supplier import Supplier
@@ -57,6 +58,7 @@ def _serialize_attachment_type(item: DomAttachmentType) -> dict:
         id=item.id,
         name=item.name,
         risk_level=item.risk_level_id,
+        supplier_id=item.supplier_id,
     ).model_dump(by_alias=True)
 
 
@@ -222,13 +224,42 @@ def download_attachment(request, pk: int):
 
 @router.get("/attachment-types/", url_name="supplier-attachment-type-v1")
 def list_attachment_types(request):
-    """List attachment types optionally filtered by risk level."""
+    """List attachment types optionally filtered by risk level and supplier."""
+    supplier_id = request.GET.get("supplier_id") or request.GET.get("supplierId")
+    risk_level = request.GET.get("risk_level") or request.GET.get("riskLevel")
+
     queryset = DomAttachmentType.objects.select_related("risk_level").all()
-    risk_level = request.GET.get("risk_level")
-    if risk_level:
+
+    if supplier_id:
+        try:
+            supp_id = int(supplier_id)
+            excluded_ids = SupplierExcludedAttachmentType.objects.filter(
+                supplier_id=supp_id
+            ).values_list("attachment_type_id", flat=True)
+
+            condition = Q(supplier_id=supp_id)
+            if risk_level:
+                condition |= Q(risk_level=risk_level, supplier__isnull=True)
+            else:
+                condition |= Q(supplier__isnull=True)
+
+            queryset = queryset.filter(condition).exclude(id__in=excluded_ids)
+        except (ValueError, TypeError):
+            if risk_level:
+                queryset = queryset.filter(
+                    (Q(risk_level=risk_level) | Q(risk_level__isnull=True))
+                    & Q(supplier__isnull=True)
+                )
+            else:
+                queryset = queryset.filter(supplier__isnull=True)
+    elif risk_level:
         queryset = queryset.filter(
-            Q(risk_level=risk_level) | Q(risk_level__isnull=True)
+            (Q(risk_level=risk_level) | Q(risk_level__isnull=True))
+            & Q(supplier__isnull=True)
         )
+    else:
+        queryset = queryset.filter(supplier__isnull=True)
+
     return [_serialize_attachment_type(item) for item in queryset]
 
 
@@ -247,8 +278,13 @@ def create_attachment_type(request, payload: AttachmentTypeCreateIn):
     """Create an attachment type."""
     data = payload.model_dump(by_alias=False, exclude_none=False)
     risk_level_id = data.pop("risk_level", None)
+    supplier_id = data.pop("supplier_id", None)
     _validate_risk_level(risk_level_id)
     data["risk_level_id"] = risk_level_id
+    if supplier_id:
+        if not Supplier.objects.filter(pk=supplier_id).exists():
+            raise HttpError(400, "Fornecedor nao encontrado.")
+        data["supplier_id"] = supplier_id
 
     created = DomAttachmentType.objects.create(**data)
     return JsonResponse(_serialize_attachment_type(created), status=201)
@@ -276,8 +312,32 @@ def patch_attachment_type(request, pk: int, payload: AttachmentTypePatchIn):
     url_name="supplier-attachment-type-delete-v1",
 )
 def delete_attachment_type(request, pk: int):
-    """Delete an attachment type."""
+    """Delete an attachment type or exempt it for a specific supplier."""
     attachment_type = get_object_or_404(DomAttachmentType, pk=pk)
+    supplier_id = request.GET.get("supplier_id") or request.GET.get("supplierId")
+
+    if supplier_id:
+        try:
+            supp_id = int(supplier_id)
+            supplier = get_object_or_404(Supplier, pk=supp_id)
+            # If this is a custom attachment type belonging to this supplier, delete it directly
+            if attachment_type.supplier_id == supplier.id:
+                SupplierAttachment.objects.filter(
+                    supplier=supplier, attachment_type=attachment_type
+                ).delete()
+                attachment_type.delete()
+                return HttpResponse(status=204)
+            # If it's a global attachment type, exempt it for this supplier only!
+            SupplierExcludedAttachmentType.objects.get_or_create(
+                supplier=supplier, attachment_type=attachment_type
+            )
+            SupplierAttachment.objects.filter(
+                supplier=supplier, attachment_type=attachment_type
+            ).delete()
+            return HttpResponse(status=204)
+        except (ValueError, TypeError):
+            pass
+
     try:
         attachment_type.delete()
     except ProtectedError as exc:

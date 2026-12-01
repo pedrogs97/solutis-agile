@@ -1,8 +1,17 @@
 'use client'
 
-import { Button, TextInput } from '@mantine/core'
+import {
+  Button,
+  Group,
+  Modal,
+  NumberInput,
+  Select as MantineSelect,
+  Stack,
+  TextInput,
+} from '@mantine/core'
 import { createFileRoute, Link, useSearch } from '@tanstack/react-router'
-import { PackagePlus } from 'lucide-react'
+import { FileSpreadsheet, PackagePlus } from 'lucide-react'
+import { useState } from 'react'
 import { FormProvider } from 'react-hook-form'
 
 import { Breadcrumbs } from '@/components/common/breadcrumbs'
@@ -17,6 +26,7 @@ import { Can } from '@/components/providers/ability'
 import { ServerError } from '@/components/server-error'
 import { SuppliersTable } from '@/components/suppliers/table'
 import useSupplier from '@/hooks/supplier/useSupplier'
+import { downloadSupplierEvaluationReport } from '@/services/api/supplierEvaluationReport'
 
 export const Route = createFileRoute('/_dashboard/suppliers/')({
   validateSearch: (search: Record<string, unknown>): FormFilter => {
@@ -58,6 +68,25 @@ function SuppliersPage() {
     onClearFilters,
   } = useSupplier({ searchParams })
 
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false)
+  const [reportYear, setReportYear] = useState<number>(new Date().getFullYear())
+  const [reportPeriodNumber, setReportPeriodNumber] = useState<string | null>('')
+  const [isDownloadingReport, setIsDownloadingReport] = useState(false)
+
+  const handleDownloadReport = async () => {
+    setIsDownloadingReport(true)
+    try {
+      await downloadSupplierEvaluationReport({
+        evaluationYear: reportYear,
+        periodType: 'QUADRIMESTER',
+        periodNumber: reportPeriodNumber ? Number(reportPeriodNumber) : null,
+      })
+      setIsReportModalOpen(false)
+    } finally {
+      setIsDownloadingReport(false)
+    }
+  }
+
   if (isPending) return <TableSkeleton />
   if (error) return <ServerError />
 
@@ -67,19 +96,79 @@ function SuppliersPage() {
       <PageSectionHeader
         title="Fornecedores"
         actions={
-          <Can I="add" a="supplier">
+          <Group gap="sm">
             <Button
-              variant="filled"
+              variant="light"
+              color="teal"
               radius="md"
-              component={Link}
-              href="/suppliers/add"
+              leftSection={<FileSpreadsheet size={18} />}
+              onClick={() => setIsReportModalOpen(true)}
             >
-              <PackagePlus />
-              &nbsp;Novo Fornecedor
+              Relatório de Avaliações
             </Button>
-          </Can>
+            <Can I="add" a="supplier">
+              <Button
+                variant="filled"
+                radius="md"
+                component={Link}
+                href="/suppliers/add"
+              >
+                <PackagePlus />
+                &nbsp;Novo Fornecedor
+              </Button>
+            </Can>
+          </Group>
         }
       />
+      <Modal
+        opened={isReportModalOpen}
+        onClose={() => setIsReportModalOpen(false)}
+        title="Relatório Consolidado de Avaliação de Fornecedores"
+        centered
+      >
+        <Stack gap="md">
+          <NumberInput
+            label="Ano da Avaliação"
+            placeholder="Ex: 2026"
+            value={reportYear}
+            onChange={(val) =>
+              setReportYear(
+                typeof val === 'number' ? val : new Date().getFullYear(),
+              )
+            }
+            min={2020}
+            max={2035}
+          />
+          <MantineSelect
+            label="Quadrimestre"
+            placeholder="Selecione o quadrimestre"
+            value={reportPeriodNumber}
+            onChange={setReportPeriodNumber}
+            data={[
+              { value: '', label: 'Todos os Quadrimestres' },
+              { value: '1', label: '1º Quadrimestre (Q1)' },
+              { value: '2', label: '2º Quadrimestre (Q2)' },
+              { value: '3', label: '3º Quadrimestre (Q3)' },
+            ]}
+          />
+          <Group justify="flex-end" mt="md">
+            <Button
+              variant="outline"
+              onClick={() => setIsReportModalOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              color="teal"
+              leftSection={<FileSpreadsheet size={16} />}
+              loading={isDownloadingReport}
+              onClick={handleDownloadReport}
+            >
+              Baixar Planilha Excel
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
       <ContentSection
         footer={
           <Pagination

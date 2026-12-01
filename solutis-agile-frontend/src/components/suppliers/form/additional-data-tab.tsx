@@ -588,6 +588,16 @@ export function AdditionalDataTab({ isActive = true }: AdditionalDataTabProps) {
         />
       </Grid.Col>
 
+      <Grid.Col span={{ base: 12 }}>
+        <Textarea
+          label="Observações"
+          placeholder="Registre informações relevantes sobre o fornecedor..."
+          minRows={3}
+          autosize
+          {...register('notes')}
+        />
+      </Grid.Col>
+
       {/*
       <Grid.Col span={{ base: 12, md: 3 }}>
         <Select

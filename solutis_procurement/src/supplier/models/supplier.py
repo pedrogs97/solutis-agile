@@ -369,6 +369,9 @@ class Supplier(TimestampedModel):
     municipal_business_registration = models.CharField(
         max_length=20, help_text="Inscrição Municipal", blank=True, default=""
     )
+    notes = models.TextField(
+        blank=True, default="", help_text="Observações sobre o fornecedor"
+    )
     # One-to-one relationships
     address = models.OneToOneField(
         Address,
@@ -471,7 +474,7 @@ class Supplier(TimestampedModel):
         """
         Get the current situation of the supplier.
         """
-        return self.situations.order_by("-created_at").first()
+        return self.situations.order_by("-created_at", "-id").first()
 
     class Meta(TimestampedModel.Meta):
         """

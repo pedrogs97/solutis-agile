@@ -206,6 +206,7 @@ export interface AttachmentType {
 export interface CreateAttachmentTypeRequest {
   name: string
   riskLevel?: string | number | null
+  supplierId?: string | number | null
 }
 
 export interface UpdateAttachmentTypeRequest {
@@ -232,16 +233,24 @@ export const getSupplierAttachmentVersions = async (
 
 export const getAttachmentTypes = async (
   riskLevel: string,
+  supplierId?: string | number,
 ): Promise<AxiosResponse<AttachmentType[]>> => {
-  return await axios.get(
-    `/proxy/procurement/v1/attachment-types/?risk_level=${riskLevel}`,
-  )
+  const params = new URLSearchParams()
+  if (riskLevel) params.append('risk_level', riskLevel)
+  if (supplierId) params.append('supplier_id', String(supplierId))
+  const qs = params.toString() ? `?${params.toString()}` : ''
+  return await axios.get(`/proxy/procurement/v1/attachment-types/${qs}`)
 }
 
 export const createAttachmentType = async (
   data: CreateAttachmentTypeRequest,
 ): Promise<AxiosResponse<AttachmentType>> => {
-  return await axios.post('/proxy/procurement/v1/attachment-types/', data)
+  const payload = {
+    name: data.name,
+    riskLevel: data.riskLevel,
+    supplier_id: data.supplierId ? Number(data.supplierId) : null,
+  }
+  return await axios.post('/proxy/procurement/v1/attachment-types/', payload)
 }
 
 export const updateAttachmentType = async (
@@ -255,9 +264,11 @@ export const updateAttachmentType = async (
 }
 
 export const deleteAttachmentType = async (
-  id: string,
+  id: string | number,
+  supplierId?: string | number,
 ): Promise<AxiosResponse<void>> => {
-  return await axios.delete(`/proxy/procurement/v1/attachment-types/${id}/`)
+  const qs = supplierId ? `?supplier_id=${supplierId}` : ''
+  return await axios.delete(`/proxy/procurement/v1/attachment-types/${id}/${qs}`)
 }
 
 export const getSupplierResponsibilityMatrix = async (

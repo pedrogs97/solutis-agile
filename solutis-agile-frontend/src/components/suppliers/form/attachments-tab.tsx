@@ -355,7 +355,7 @@ export const AttachmentsTab = forwardRef<any, AttachmentsTabProps>(
 
       setIsLoadingDocuments(true)
       try {
-        const response = await getAttachmentTypes(riskLevel)
+        const response = await getAttachmentTypes(riskLevel, supplierId)
         setDocuments(response.data)
       } catch (error) {
         console.error('Error fetching attachment types:', error)
@@ -435,11 +435,14 @@ export const AttachmentsTab = forwardRef<any, AttachmentsTabProps>(
           const createData: CreateAttachmentTypeRequest = {
             name: data.name,
             riskLevel: data.riskLevel,
+            supplierId: supplierId ? Number(supplierId) : undefined,
           }
           await createAttachmentType(createData)
           notifications.show({
             title: 'Sucesso',
-            message: 'Tipo de anexo criado com sucesso.',
+            message: supplierId
+              ? 'Documento adicionado especificamente para este fornecedor.'
+              : 'Tipo de anexo criado com sucesso.',
             color: 'green',
             autoClose: 3000,
           })
@@ -491,10 +494,12 @@ export const AttachmentsTab = forwardRef<any, AttachmentsTabProps>(
       if (!attachmentTypeToDelete) return
 
       try {
-        await deleteAttachmentType(attachmentTypeToDelete.id)
+        await deleteAttachmentType(attachmentTypeToDelete.id, supplierId)
         notifications.show({
           title: 'Sucesso',
-          message: 'Tipo de anexo excluído com sucesso.',
+          message: supplierId
+            ? 'Exigência do documento removida para este fornecedor.'
+            : 'Tipo de anexo excluído com sucesso.',
           color: 'green',
           autoClose: 3000,
         })
@@ -505,7 +510,8 @@ export const AttachmentsTab = forwardRef<any, AttachmentsTabProps>(
         console.error('Error deleting attachment type:', error)
         notifications.show({
           title: 'Erro ao excluir',
-          message: 'Não foi possível excluir o tipo de anexo. Tente novamente.',
+          message:
+            'Não foi possível remover a exigência do documento. Tente novamente.',
           color: 'red',
           autoClose: 5000,
         })
@@ -1187,14 +1193,21 @@ export const AttachmentsTab = forwardRef<any, AttachmentsTabProps>(
         <Modal
           opened={deleteModalOpened}
           onClose={() => setDeleteModalOpened(false)}
-          title="Confirmar Exclusão"
+          title={supplierId ? 'Remover Exigência de Documento' : 'Confirmar Exclusão'}
           centered
         >
-          <Text mb="lg">
-            Tem certeza que deseja excluir o tipo de anexo &quot;
-            {attachmentTypeToDelete?.name}&quot;? Esta ação não pode ser
-            desfeita.
-          </Text>
+          {supplierId ? (
+            <Text mb="lg">
+              Tem certeza que deseja remover a exigência do documento &quot;
+              {attachmentTypeToDelete?.name}&quot; para este fornecedor?
+            </Text>
+          ) : (
+            <Text mb="lg">
+              Tem certeza que deseja excluir o tipo de anexo &quot;
+              {attachmentTypeToDelete?.name}&quot;? Esta ação não pode ser
+              desfeita.
+            </Text>
+          )}
 
           <Group justify="flex-end">
             <Button
@@ -1205,7 +1218,7 @@ export const AttachmentsTab = forwardRef<any, AttachmentsTabProps>(
             </Button>
             <Can I="delete" a="supplier">
               <Button color="red" onClick={handleDelete}>
-                Excluir
+                {supplierId ? 'Remover' : 'Excluir'}
               </Button>
             </Can>
           </Group>

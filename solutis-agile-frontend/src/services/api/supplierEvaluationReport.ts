@@ -8,6 +8,7 @@ export interface SupplierEvaluationReportFilters {
   taxId?: string
   evaluationYear?: number | null
   periodType?: string | null
+  periodNumber?: number | null
   evaluatorName?: string
   startPeriod?: string | null
   endPeriod?: string | null

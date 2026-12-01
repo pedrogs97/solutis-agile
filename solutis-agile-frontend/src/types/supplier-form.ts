@@ -107,8 +107,8 @@ export type SupplierFormValues = {
   category?: FormFkField
   riskLevel?: FormFkField
   type?: FormFkField
-  /** Read-only on the backend — held in form for display, never sent in payloads. */
   situation?: FormFkField
+  notes?: string | null
   address?: SupplierAddressFormValues
   contact?: SupplierContactFormValues
   paymentDetails?: SupplierPaymentDetailsFormValues
@@ -129,6 +129,7 @@ export const SUPPLIER_FORM_DEFAULT_VALUES: SupplierFormValues = {
   riskLevel: undefined,
   type: undefined,
   situation: undefined,
+  notes: '',
   address: {
     postalCode: '',
     number: undefined,

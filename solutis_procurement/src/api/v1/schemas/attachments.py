@@ -2,6 +2,7 @@
 
 from typing import Literal
 
+from pydantic import AliasChoices, Field
 from src.api.v1.schemas.common import CamelSchema
 from src.supplier.models.attachments import (
     SupplierAttachment,
@@ -47,6 +48,7 @@ class AttachmentTypeOut(CamelSchema):
     id: int
     name: str
     risk_level: int | None = None
+    supplier_id: int | None = None
 
 
 class AttachmentTypeCreateIn(CamelSchema):
@@ -54,6 +56,10 @@ class AttachmentTypeCreateIn(CamelSchema):
 
     name: str
     risk_level: int | None = None
+    supplier_id: int | None = Field(
+        default=None,
+        validation_alias=AliasChoices("supplier", "supplier_id", "supplierId"),
+    )
 
 
 class AttachmentTypePatchIn(CamelSchema):

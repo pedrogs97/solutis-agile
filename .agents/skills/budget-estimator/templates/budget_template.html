@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>{{ document_title }}</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 10mm 14mm 10mm 14mm;
+      @bottom-left {
+        content: "{{ footer_left }}";
+        font-size: 7pt;
+        font-family: 'Helvetica Neue', Arial, sans-serif;
+        color: #94a3b8;
+      }
+      @bottom-right {
+        content: "Página " counter(page) " de " counter(pages);
+        font-size: 7pt;
+        font-family: 'Helvetica Neue', Arial, sans-serif;
+        color: #94a3b8;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Helvetica Neue', Arial, sans-serif;
+      color: #1e293b;
+      line-height: 1.3;
+      font-size: 8pt;
+      background: #ffffff;
+    }
+
+    .header-container {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 2px solid #2563eb;
+      padding-bottom: 6px;
+      margin-bottom: 8px;
+    }
+
+    .header-title h1 {
+      font-size: 13.5pt;
+      font-weight: 700;
+      color: #0f172a;
+      letter-spacing: -0.3px;
+      margin-bottom: 2px;
+    }
+
+    .header-title p {
+      font-size: 8pt;
+      color: #64748b;
+      font-weight: 400;
+    }
+
+    .header-meta {
+      text-align: right;
+      font-size: 7.5pt;
+      color: #475569;
+      line-height: 1.3;
+    }
+
+    .badge-status {
+      display: inline-block;
+      background-color: #dbeafe;
+      color: #1e40af;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 6.8pt;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      margin-bottom: 2px;
+    }
+
+    /* KPI Summary Cards */
+    .kpi-grid {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .kpi-card {
+      flex: 1;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 5px;
+      padding: 6px 8px;
+      text-align: center;
+    }
+
+    .kpi-card.highlight {
+      background: #f0fdf4;
+      border-color: #86efac;
+    }
+
+    .kpi-label {
+      font-size: 6.6pt;
+      color: #64748b;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      margin-bottom: 1px;
+    }
+
+    .kpi-card.highlight .kpi-label {
+      color: #166534;
+    }
+
+    .kpi-value {
+      font-size: 11pt;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .kpi-card.highlight .kpi-value {
+      color: #15803d;
+    }
+
+    .kpi-sub {
+      font-size: 6.6pt;
+      color: #94a3b8;
+      margin-top: 1px;
+    }
+
+    .section-title {
+      font-size: 9pt;
+      font-weight: 700;
+      color: #0f172a;
+      border-left: 3px solid #2563eb;
+      padding-left: 6px;
+      margin-top: 8px;
+      margin-bottom: 4px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Tables */
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 8px;
+      font-size: 7.5pt;
+    }
+
+    table.data-table th {
+      background-color: #f1f5f9;
+      color: #334155;
+      font-weight: 700;
+      text-transform: uppercase;
+      font-size: 6.8pt;
+      letter-spacing: 0.4px;
+      padding: 4px 8px;
+      border-top: 1px solid #cbd5e1;
+      border-bottom: 1.5px solid #cbd5e1;
+      text-align: left;
+    }
+
+    table.data-table th.center, table.data-table td.center {
+      text-align: center;
+    }
+
+    table.data-table th.right, table.data-table td.right {
+      text-align: right;
+    }
+
+    table.data-table td {
+      padding: 3.8px 8px;
+      border-bottom: 1px solid #e2e8f0;
+      color: #1e293b;
+    }
+
+    table.data-table tr.group-header {
+      background-color: #f8fafc;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    table.data-table tr.group-header td {
+      border-top: 1px solid #cbd5e1;
+      border-bottom: 1px solid #cbd5e1;
+      font-size: 7.8pt;
+    }
+
+    table.data-table tr.sub-item td.indent {
+      padding-left: 16px;
+      color: #475569;
+    }
+
+    table.data-table tr.total-row {
+      background-color: #e2e8f0;
+      font-weight: 700;
+      font-size: 8.2pt;
+      color: #0f172a;
+    }
+
+    table.data-table tr.total-row td {
+      border-top: 1.5px solid #0f172a;
+      border-bottom: 1.5px solid #0f172a;
+      padding: 5px 8px;
+    }
+
+    .val-cell {
+      font-weight: 600;
+      color: #0f172a;
+    }
+
+    /* Distribution Table */
+    .dist-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 8px;
+      font-size: 7.5pt;
+    }
+
+    .dist-table th {
+      background-color: #0f172a;
+      color: #ffffff;
+      padding: 4px 8px;
+      font-weight: 600;
+      font-size: 6.8pt;
+      text-transform: uppercase;
+      text-align: left;
+    }
+
+    .dist-table th.center {
+      text-align: center;
+    }
+
+    .dist-table th.right {
+      text-align: right;
+    }
+
+    .dist-table td {
+      padding: 4px 8px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+
+    .dist-table tr:nth-child(even) {
+      background-color: #f8fafc;
+    }
+
+    /* Technical scope list */
+    .scope-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 5px;
+      padding: 6px 10px;
+      font-size: 7.1pt;
+      line-height: 1.25;
+    }
+
+    .scope-box h4 {
+      font-size: 7.5pt;
+      color: #1e3a8a;
+      margin-bottom: 3px;
+      font-weight: 700;
+    }
+
+    .scope-box ul {
+      list-style-type: disc;
+      padding-left: 14px;
+      color: #334155;
+    }
+
+    .scope-box li {
+      margin-bottom: 2px;
+    }
+
+    .notes-box {
+      background: #fffbeb;
+      border-left: 3px solid #f59e0b;
+      padding: 5px 8px;
+      margin-top: 6px;
+      font-size: 6.8pt;
+      color: #92400e;
+      border-radius: 0 4px 4px 0;
+      line-height: 1.25;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <div class="header-container">
+    <div class="header-title">
+      <span class="badge-status">{{ badge_title }}</span>
+      <h1>{{ title }}</h1>
+      <p>{{ subtitle }}</p>
+    </div>
+    <div class="header-meta">
+      <div><strong>Projeto:</strong> {{ project_name }}</div>
+      <div><strong>Data de Emissão:</strong> {{ issue_date }}</div>
+      <div><strong>Hora Pessoa (HP):</strong> R$ {{ "%.2f"|format(hp_rate) }}</div>
+      <div><strong>Disponibilidade:</strong> {{ weekly_hours }}h / sem ({{ "%.2f"|format(daily_hours) }}h/dia)</div>
+    </div>
+  </div>
+
+  <!-- KPI SUMMARY -->
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">Hora Pessoa (HP)</div>
+      <div class="kpi-value">R$ {{ "%.2f"|format(hp_rate) }}</div>
+      <div class="kpi-sub">Valor hora ajustado</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Disponibilidade</div>
+      <div class="kpi-value">{{ weekly_hours }}h / sem</div>
+      <div class="kpi-sub">Média {{ "%.2f"|format(daily_hours) }}h / dia útil</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Prazo de Execução</div>
+      <div class="kpi-value">{{ total_days }} Dias Úteis</div>
+      <div class="kpi-sub">~{{ "%.1f"|format(total_weeks) }} semanas úteis</div>
+    </div>
+    <div class="kpi-card highlight">
+      <div class="kpi-label">Investimento Total</div>
+      <div class="kpi-value">R$ {{ "%.2f"|format(total_amount) }}</div>
+      <div class="kpi-sub">{{ total_hours }} Horas de Desenvolvimento</div>
+    </div>
+  </div>
+
+  <!-- TABELA PRINCIPAL DE ATIVIDADES -->
+  <div class="section-title">
+    <span>Discriminação das Atividades e Estimativa de Horas</span>
+  </div>
+
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th style="width: 58%;">ATIVIDADE</th>
+        <th class="center" style="width: 14%;">HORAS</th>
+        <th class="center" style="width: 14%;">DIAS ({{ "%.2f"|format(daily_hours) }}H/DIA)</th>
+        <th class="right" style="width: 14%;">VALOR (R$)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for group in activity_groups %}
+      <tr class="group-header">
+        <td>{{ group.name }}</td>
+        <td class="center">{{ group.hours }}</td>
+        <td class="center">{{ "%.1f"|format(group.days) }}</td>
+        <td class="right val-cell">R$ {{ "%.2f"|format(group.amount) }}</td>
+      </tr>
+      {% for sub in group.sub_items %}
+      <tr class="sub-item">
+        <td class="indent">• {{ sub.name }}</td>
+        <td class="center">-</td>
+        <td class="center">{{ "%.1f"|format(sub.days) }}</td>
+        <td class="right">-</td>
+      </tr>
+      {% endfor %}
+      {% endfor %}
+
+      <tr class="total-row">
+        <td>TOTAL GERAL</td>
+        <td class="center">{{ total_hours }}</td>
+        <td class="center">{{ "%.1f"|format(total_days) }}</td>
+        <td class="right">R$ {{ "%.2f"|format(total_amount) }}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- DISTRIBUIÇÃO POR MÓDULO (SE HOUVER) -->
+  {% if module_distribution %}
+  <div class="section-title">
+    <span>Distribuição por Módulo Funcional</span>
+  </div>
+
+  <table class="dist-table">
+    <thead>
+      <tr>
+        <th>MÓDULO FUNCIONAL</th>
+        <th class="center" style="width: 14%;">HORAS</th>
+        <th class="center" style="width: 14%;">DIAS ({{ "%.2f"|format(daily_hours) }}H/DIA)</th>
+        <th class="center" style="width: 14%;">PARTICIPAÇÃO</th>
+        <th class="right" style="width: 18%;">VALOR TOTAL (R$)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for mod in module_distribution %}
+      <tr>
+        <td><strong>{{ mod.name }}</strong></td>
+        <td class="center">{{ mod.hours }} h</td>
+        <td class="center">{{ "%.1f"|format(mod.days) }} dias</td>
+        <td class="center">{{ "%.1f"|format(mod.share) }}%</td>
+        <td class="right" style="font-weight: 700; color: #1e40af;">R$ {{ "%.2f"|format(mod.amount) }}</td>
+      </tr>
+      {% endfor %}
+      <tr style="background-color: #f1f5f9; font-weight: 700;">
+        <td><strong>TOTAL CONSOLIDADO</strong></td>
+        <td class="center"><strong>{{ total_hours }} h</strong></td>
+        <td class="center"><strong>{{ "%.1f"|format(total_days) }} dias</strong></td>
+        <td class="center"><strong>100,0%</strong></td>
+        <td class="right" style="font-weight: 700; color: #15803d; font-size: 8pt;">R$ {{ "%.2f"|format(total_amount) }}</td>
+      </tr>
+    </tbody>
+  </table>
+  {% endif %}
+
+  <!-- SÍNTESE TÉCNICA -->
+  {% if scope_boxes %}
+  <div class="section-title">
+    <span>Síntese Técnica dos Entregáveis</span>
+  </div>
+
+  <div style="display: flex; gap: 8px;">
+    {% for box in scope_boxes %}
+    <div class="scope-box" style="flex: 1;">
+      <h4>{{ box.title }}</h4>
+      <ul>
+        {% for item in box['items'] %}
+        <li><strong>{{ item.title }}:</strong> {{ item.description }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="notes-box">
+    <strong>Observações Metodológicas:</strong> Prazos estimados com base na disponibilidade de {{ weekly_hours }} horas semanais (média de {{ "%.2f"|format(daily_hours) }}h/dia útil) e taxa de R$ {{ "%.2f"|format(hp_rate) }}/HP. Todo o desenvolvimento possui suíte de testes unitários e de integração automatizados.
+  </div>
+
+</body>
+</html>

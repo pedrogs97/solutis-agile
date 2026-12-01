@@ -4,9 +4,11 @@ from typing import Any
 
 from django.db.models import Model
 from django.db.transaction import atomic
+from django.utils import timezone
 from src.api.v1.schemas.common import CamelSchema
 from src.api.v1.schemas.suppliers import SupplierCreateIn, SupplierUpdateIn
 from src.shared.models import Address, Contact
+from src.supplier.models.domain import DomSupplierSituation
 from src.supplier.models.supplier import (
     CompanyInformation,
     Contract,
@@ -14,6 +16,7 @@ from src.supplier.models.supplier import (
     OrganizationalDetails,
     PaymentDetails,
     Supplier,
+    SupplierSituation,
 )
 
 
@@ -43,6 +46,14 @@ def _create_or_update_related(
         return
     data = _to_payload_dict(payload)
 
+    # Normalize empty date strings to None for date fields
+    for field in model_cls._meta.fields:
+        if field.get_internal_type() in ("DateField", "DateTimeField"):
+            if field.name in data and data[field.name] == "":
+                data[field.name] = None
+            if field.name + "_id" in data and data[field.name + "_id"] == "":
+                data[field.name + "_id"] = None
+
     related_obj = getattr(instance, attr_name, None)
     if related_obj:
         for key, value in data.items():
@@ -52,7 +63,13 @@ def _create_or_update_related(
                 setattr(related_obj, key, value)
         related_obj.save()
     else:
-        related_obj = model_cls.objects.create(**data)
+        create_kwargs = {}
+        for key, value in data.items():
+            if hasattr(model_cls, key + "_id") and not isinstance(value, Model):
+                create_kwargs[key + "_id"] = value
+            else:
+                create_kwargs[key] = value
+        related_obj = model_cls.objects.create(**create_kwargs)
         setattr(instance, attr_name, related_obj)
 
 
@@ -63,6 +80,13 @@ def apply_supplier_payload(
 ) -> Supplier:
     """Persist supplier payload and nested objects."""
     supplier_data = _to_payload_dict(payload)
+    situation_id = (
+        supplier_data.pop("situation_id", None)
+        or supplier_data.pop("situation", None)
+        or supplier_data.pop("status_id", None)
+        or supplier_data.pop("status", None)
+    )
+
     nested = {
         "address": supplier_data.pop("address", None),
         "contact": supplier_data.pop("contact", None),
@@ -105,6 +129,31 @@ def apply_supplier_payload(
     _create_or_update_related(instance, "contract", nested["contract"], Contract)
 
     instance.save()
+
+    if situation_id is not None:
+        situation_status = None
+        if isinstance(situation_id, int) or (
+            isinstance(situation_id, str) and situation_id.isdigit()
+        ):
+            situation_status = DomSupplierSituation.objects.filter(
+                pk=int(situation_id)
+            ).first()
+        elif isinstance(situation_id, str):
+            situation_status = DomSupplierSituation.objects.filter(
+                name__iexact=situation_id.strip()
+            ).first()
+
+        if situation_status:
+            SupplierSituation.objects.filter(supplier=instance).exclude(
+                status=situation_status
+            ).delete()
+            sit, _ = SupplierSituation.objects.get_or_create(
+                supplier=instance, status=situation_status
+            )
+            sit.created_at = timezone.now()
+            sit.updated_at = timezone.now()
+            sit.save(update_fields=["created_at", "updated_at"])
+
     return instance
 
 

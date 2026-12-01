@@ -39,9 +39,14 @@ function toApiId(val: FormFkField): number | null {
 
 /** Parse a Brazilian-formatted decimal string ("1.234,56") or a plain English
  *  float string ("1234.56") into a number for the API. Returns null when empty. */
-function parseDecimalString(val: string | null | undefined): number | null {
-  if (!val) return null
-  let normalized = val.trim()
+function parseDecimalString(
+  val: string | number | null | undefined,
+): number | null {
+  if (val == null || val === '') return null
+  if (typeof val === 'number') {
+    return Number.isFinite(val) ? val : null
+  }
+  let normalized = String(val).trim()
   if (!normalized) return null
   // BR format: "1.234,56" → "1234.56"
   if (normalized.includes(',') && normalized.includes('.')) {
@@ -97,6 +102,7 @@ export function apiToSupplierFormValues(data: SupplierOut): SupplierFormValues {
     legalName: data.legalName,
     taxId: data.taxId,
     tradeName: data.tradeName ?? null,
+    notes: (data as any).notes ?? '',
     stateBusinessRegistration: data.stateBusinessRegistration ?? null,
     municipalBusinessRegistration: data.municipalBusinessRegistration ?? null,
 
@@ -340,7 +346,7 @@ function buildContractPayload(
 export function supplierFormValuesToCreatePayload(
   form: SupplierFormValues,
 ): SupplierCreateIn {
-  return {
+  const payload: SupplierCreateIn = {
     legalName: form.legalName,
     taxId: form.taxId.replace(/[.\-/]/g, ''),
     tradeName: form.tradeName || null,
@@ -350,7 +356,7 @@ export function supplierFormValuesToCreatePayload(
     category: toApiId(form.category),
     riskLevel: toApiId(form.riskLevel),
     type: toApiId(form.type),
-    // situation intentionally omitted
+    notes: form.notes || null,
     address: buildAddressPayload(form.address),
     contact: buildContactPayload(form.contact),
     paymentDetails: buildPaymentDetailsPayload(form.paymentDetails),
@@ -361,6 +367,12 @@ export function supplierFormValuesToCreatePayload(
     companyInformation: buildCompanyInformationPayload(form.companyInformation),
     contract: buildContractPayload(form.contract),
   }
+
+  if (form.situation !== undefined && form.situation !== null && form.situation !== '') {
+    payload.situation = toApiId(form.situation)
+  }
+
+  return payload
 }
 
 /**
@@ -389,7 +401,9 @@ export function supplierFormValuesToUpdatePayload(
   if ('category' in form) payload.category = toApiId(form.category)
   if ('riskLevel' in form) payload.riskLevel = toApiId(form.riskLevel)
   if ('type' in form) payload.type = toApiId(form.type)
-  // situation intentionally omitted
+  if ('situation' in form && form.situation !== undefined)
+    payload.situation = toApiId(form.situation)
+  if ('notes' in form) payload.notes = form.notes || null
 
   if ('address' in form) payload.address = buildAddressPayload(form.address)
   if ('contact' in form) payload.contact = buildContactPayload(form.contact)

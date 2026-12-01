@@ -1,5 +1,69 @@
 # Histórico de Alterações do Projeto
 
+## [2026-11-30] - Regularização de Ativos Duplicados por Relançamento Patrimonial no TOTVS (Produção)
+- **Descrição**: Unificação, na base de produção do Agile (servidor `Solutis`), dos ativos duplicados porque o TOTVS excluiu e relançou os tombos **4117 a 4130** com novos códigos (6764–6777 → 6778–6791). Para cada tombo, foi mantido o registro antigo (com comodatos/histórico), o código TOTVS dele foi atualizado para o novo, e foram removidos o registro duplicado sem vínculos e o código obsoleto em `assets_totvs`. Isso também evita que o job de remoção de órfãos (`delete_asset_totvs`) apague ativos com comodato.
+- **Script** `.agents/scripts/reconcile_reloaded_assets.py` (reescrito):
+  - Modos `--inspect`, `--dry-run`, `--execute`; detecção global `--all-duplicates`, `--tombos`, `--exclude-tombos`, `--json-report`.
+  - `--execute` exige `--backup-json` (backup de `asset`, `asset_status_history` e `assets_totvs` antes de qualquer alteração).
+  - Correspondência exata de tombo normalizado (sem `ilike`); checagem de todas as FKs de `asset.id` (comodato, manutenção, upgrade, baixa, avaliação técnica, histórico de status).
+  - Ordem segura DELETE → flush → UPDATE para respeitar as constraints `UNIQUE` de `asset.code` e `assets_totvs.code`, em uma única transação.
+  - Bloqueios automáticos: colisão de tombo Agile x TOTVS (registro fora de `assets_totvs`), números de série divergentes e múltiplos registros com vínculos.
+  - Testes: `.agents/scripts/test_reconcile_reloaded_assets.py` (5 testes, SQLite em memória com FKs).
+- **Resultado em produção**: 14 ativos atualizados, 14 duplicados removidos, 14 códigos obsoletos removidos de `assets_totvs`; 7 comodatos ativos preservados. Total de ativos: 4456 → 4442.
+- **Backup**: `~/backups_agile/backup_assets_20261130_reconcile.json` no host Solutis.
+- **Pendência (fora do escopo)**: o diagnóstico encontrou **322 tombos** em que um ativo cadastrado manualmente no Agile (tombo com 12 dígitos / sem código TOTVS) usa o mesmo número de um ativo diferente do TOTVS (ex.: tombo 3376 = micro-ondas no TOTVS x celular no Agile). Não são duplicados e precisam de decisão de negócio (renumeração).
+
+## [2026-11-22] - Correções e Melhorias no Módulo de Fornecedores e Relatório de Avaliação
+- **Descrição**: Atendimento completo às 5 solicitações do módulo de Fornecedores:
+  1. **Persistência de Status de Fornecedor**: Correção no salvamento da situação/status do fornecedor (o payload de atualização agora transmite `situation` para o backend, `SupplierUpdateIn` suporta `situation_id` e o signal `verify_supplier_pendency` não sobrescreve mais status definidos manualmente para fornecedores existentes).
+  2. **Erro ao Salvar Valor de Contrato (Domingues)**: Correção do helper `parseDecimalString` no frontend para suportar números diretamente do Mantine `<NumberInput>` sem disparar `val.trim is not a function`, e criação resiliente de registros relacionados (como `payment_details` e `contract`) quando ausentes no fornecedor pré-existente.
+  3. **Anexos e Documentos Personalizados por Fornecedor**:
+     - Suporte a inclusão de tipos de documentos específicos para um único fornecedor (`DomAttachmentType.supplier_id`), sem replicar para outros fornecedores do mesmo grau de risco.
+     - Suporte a exclusão/dispensa de exigência de documentos por fornecedor através do novo modelo `SupplierExcludedAttachmentType`, evitando questionamentos em auditoria.
+     - Fornecedores de produto (`DomSupplierType` contendo "PRODUTO") têm os anexos tratados como opcionais/completos sem bloquear o cadastro.
+  4. **Campo de Observações em Dados Adicionais**: Adição do campo `notes` (`Observações`) no modelo `Supplier`, nos schemas e serializers do backend e no frontend na aba de Dados Adicionais com `<Textarea>`.
+  5. **Relatório Consolidado de Avaliação por Quadrimestre**: Suporte a filtro por quadrimestre (`period_number`) e ano no microsserviço `solutis_report`, e adição de botão e modal de download na listagem de Fornecedores do frontend (`solutis-agile-frontend`), gerando a planilha Excel consolidada de todos os fornecedores (compatível com `Avaliação_Fornecedores_2026.3.xlsx`).
+- **Arquivos Alterados / Adicionados**:
+  - Backend (`solutis_procurement`):
+    - `config/settings.py`
+    - `src/supplier/models/domain.py`
+    - `src/supplier/models/supplier.py`
+    - `src/supplier/models/attachments.py`
+    - `src/supplier/models/__init__.py`
+    - `src/supplier/models/validators.py`
+    - `src/supplier/migrations/0040_add_notes_custom_attachment_exclusions.py`
+    - `src/api/v1/schemas/attachments.py`
+    - `src/api/v1/schemas/suppliers.py`
+    - `src/api/v1/controllers/suppliers.py`
+    - `src/api/v1/routers/attachments.py`
+    - `src/supplier/signals/supplier.py`
+    - `src/supplier/tests/test_ninja_v1_api.py`
+  - Relatórios (`solutis_report`):
+    - `src/schemas/report.py`
+    - `src/repositories/supplier_evaluation.py`
+  - Frontend (`solutis-agile-frontend`):
+    - `src/types/supplier-form.ts`
+    - `src/lib/supplier-mappers.ts`
+    - `src/api/generated/types/SupplierCreateIn.ts`
+    - `src/api/generated/types/SupplierUpdateIn.ts`
+    - `src/api/generated/types/SupplierOut.ts`
+    - `src/services/api/supplier.ts`
+    - `src/services/api/supplierEvaluationReport.ts`
+    - `src/components/suppliers/form/additional-data-tab.tsx`
+    - `src/components/suppliers/form/attachments-tab.tsx`
+    - `src/routes/_dashboard/suppliers/index.tsx`
+  - `.spec/changes-log.md`
+
+
+## [2026-10-21] - Criação da Skill budget-estimator e Orçamento dos Formulários de Ativos e Fornecedores
+- **Descrição**: Criação da skill de workspace `budget-estimator` (`.agents/skills/budget-estimator/`) contendo a metodologia e fórmulas de cálculo de horas e dias técnicos (média 4h/dia, 24h/semana, HP R$ 15,50), template HTML/CSS Paged Media (`budget_template.html`) e ferramenta CLI automatizada (`generate_budget_pdf.py` com Jinja2 e WeasyPrint) para geração de PDFs executivos One-Pager (1 página A4). Geração do orçamento técnico consolidado da implementação completa dos formulários de Ativos (FO-PAT-02) e Fornecedores/Compras (FO-AD-01).
+- **Arquivos Adicionados / Alterados**:
+  - `.agents/skills/budget-estimator/SKILL.md`
+  - `.agents/skills/budget-estimator/templates/budget_template.html`
+  - `.agents/skills/budget-estimator/scripts/generate_budget_pdf.py`
+  - `Orcamento_Formularios_Ativos_Fornecedores.pdf`
+  - `.spec/changes-log.md`
+
 ## [2026-10-13] - Deploy Remoto: Módulo de Compras e Sincronização de Fornecedores
 - **Descrição**: Commit (`d71fa8f` e `f4285c6`), push para a branch `main` e deploy remoto executado com sucesso no servidor de produção `Solutis` (`172.21.3.225`), reconstruindo os containers dos serviços com versão incrementada, seguido da execução bem-sucedida do comando de sincronização de fornecedores via CSV.
 - **Commits**: `d71fa8f` (`feat: melhorias no modulo de compras, bloqueio de traducao e atualizacao de fornecedores`) e `f4285c6` (`chore(deploy): adiciona parametro --post-cmd para execucao pos-deploy`)

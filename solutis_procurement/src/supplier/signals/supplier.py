@@ -18,14 +18,13 @@ def verify_supplier_pendency(sender, instance: Supplier, created: bool, **kwargs
     """
     is_completed = instance.is_completed_registration
     if is_completed:
+        SupplierSituation.objects.filter(supplier=instance).exclude(
+            status__name="ATIVO"
+        ).delete()
         SupplierSituation.objects.get_or_create(
             supplier=instance, status=DomSupplierSituation.objects.get(name="ATIVO")
         )
-    elif not is_completed and (
-        not instance.situation
-        or instance.situation
-        and instance.situation.status.name != "PENDENTE"
-    ):
+    elif created and not is_completed:
         SupplierSituation.objects.get_or_create(
             supplier=instance,
             status=DomSupplierSituation.objects.get(

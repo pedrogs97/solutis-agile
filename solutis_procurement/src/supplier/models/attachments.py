@@ -64,13 +64,30 @@ class SupplierAttachment(TimestampedModel):
     @property
     def is_completed_files(self):
         """Checks if all required files are uploaded."""
-        total_supplier_attachs = self.supplier.attachments.all().count()
-        total_needed_attachs = (
-            SupplierAttachment.objects.select_related("attachment_type")
-            .filter(attachment_type__risk_level=self.supplier.risk_level)
+        supplier = self.supplier
+        if supplier.type and "PRODUTO" in str(supplier.type.name).upper():
+            return True
+
+        excluded_ids = SupplierExcludedAttachmentType.objects.filter(
+            supplier=supplier
+        ).values_list("attachment_type_id", flat=True)
+
+        needed_types = DomAttachmentType.objects.filter(
+            models.Q(risk_level=supplier.risk_level, supplier__isnull=True)
+            | models.Q(supplier=supplier)
+        ).exclude(id__in=excluded_ids)
+
+        needed_count = needed_types.count()
+        if needed_count == 0:
+            return True
+
+        uploaded_count = (
+            supplier.attachments.filter(attachment_type__in=needed_types)
+            .values("attachment_type")
+            .distinct()
             .count()
         )
-        return total_supplier_attachs >= total_needed_attachs
+        return uploaded_count >= needed_count
 
     class Meta(TimestampedModel.Meta):
         """
@@ -145,3 +162,32 @@ class SupplierAttachmentHistory(TimestampedModel):
         verbose_name = "Historico de Anexo de Fornecedor"
         verbose_name_plural = "Historicos de Anexo de Fornecedor"
         abstract = False
+
+
+class SupplierExcludedAttachmentType(TimestampedModel):
+    """Model representing an attachment type excluded/exempted for a specific supplier."""
+
+    supplier = models.ForeignKey(
+        Supplier,
+        on_delete=models.CASCADE,
+        related_name="excluded_attachment_types",
+        help_text="Fornecedor para o qual o anexo não é exigido",
+    )
+    attachment_type = models.ForeignKey(
+        DomAttachmentType,
+        on_delete=models.CASCADE,
+        related_name="exclusions",
+        help_text="Tipo de anexo dispensado",
+    )
+
+    def __str__(self):
+        return f"Dispensado: {self.supplier} - {self.attachment_type}"
+
+    class Meta(TimestampedModel.Meta):
+        """Meta options for SupplierExcludedAttachmentType."""
+
+        db_table = "supplier_excluded_attachment_type"
+        verbose_name = "Anexo Dispensado de Fornecedor"
+        verbose_name_plural = "Anexos Dispensados de Fornecedor"
+        abstract = False
+        unique_together = (("supplier", "attachment_type"),)

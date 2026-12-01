@@ -32,6 +32,7 @@ export type SupplierOut = {
    * @type string
    */
   taxId: string
+  notes?: string | null
   stateBusinessRegistration?: string | null
   municipalBusinessRegistration?: string | null
   address?: AddressOut | null

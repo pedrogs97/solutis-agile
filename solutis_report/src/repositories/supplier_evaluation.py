@@ -39,10 +39,29 @@ class SupplierEvaluationRepository(
         """Applies filters to the report data."""
         query = super().apply_filters(model, query, filters)
 
-        if issubclass(model, Supplier) and (supplier_name := filters.supplier_name):
-            query = query.where(Supplier.trade_name.icontains(supplier_name))
+        if issubclass(model, Supplier):
+            if supplier_name := filters.supplier_name:
+                query = query.where(Supplier.trade_name.icontains(supplier_name))
+            if filters.tax_id:
+                query = query.where(Supplier.tax_id.icontains(filters.tax_id))
 
         if issubclass(model, SupplierEvaluation):
+            if filters.supplier_id:
+                query = query.where(
+                    SupplierEvaluation.supplier_id == filters.supplier_id
+                )
+            if filters.evaluation_year:
+                query = query.where(
+                    SupplierEvaluation.evaluation_year == filters.evaluation_year
+                )
+            if filters.period_type:
+                query = query.where(
+                    SupplierEvaluation.period_type == filters.period_type
+                )
+            if hasattr(filters, "period_number") and filters.period_number:
+                query = query.where(
+                    SupplierEvaluation.period_number == filters.period_number
+                )
             if evaluator_name := filters.evaluator_name:
                 query = query.where(
                     SupplierEvaluation.evaluator_name.icontains(evaluator_name)
@@ -55,16 +74,6 @@ class SupplierEvaluationRepository(
                 query = query.where(
                     SupplierEvaluation.evaluation_date <= filters.end_period
                 )
-
-        if model is SupplierEvaluation and filters.start_period:
-            query = query.where(
-                SupplierEvaluation.evaluation_date >= filters.start_period
-            )
-
-        if model is SupplierEvaluation and filters.end_period:
-            query = query.where(
-                SupplierEvaluation.evaluation_date <= filters.end_period
-            )
 
         return query
 

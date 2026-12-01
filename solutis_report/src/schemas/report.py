@@ -26,6 +26,7 @@ class SupplierEvaluationFilters(ReportFilterBase):
     tax_id: Optional[str] = None
     evaluation_year: Optional[int] = None
     period_type: Optional[str] = None
+    period_number: Optional[int] = None
     evaluator_name: Optional[str] = None
 
 

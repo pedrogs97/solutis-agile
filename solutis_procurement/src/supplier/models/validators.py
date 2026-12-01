@@ -18,11 +18,12 @@ def validate_object_complete(obj: Model) -> bool:
 
     for field in obj._meta.fields:
         value = getattr(obj, field.name)
-        # Ignora campos auto (como id, auto_now_add, etc)
+        # Ignora campos auto (como id, auto_now_add, etc) e observações/descrições opcionais
         if (
             getattr(field, "auto_created", False)
             or getattr(field, "auto_now", False)
             or getattr(field, "auto_now_add", False)
+            or field.name in ("notes", "description")
         ):
             continue
         # Se for FK ou OneToOne, valida recursivamente
