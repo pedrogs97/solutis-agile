@@ -17,11 +17,10 @@ import {
   typeQuantityInput,
 } from '@/constants/assetTypes'
 import { useAbilityGuard } from '@/hooks/useAbilityGuard'
+import { normalizeApiErrors } from '@/lib/api-errors'
 import axios from '@/lib/axios'
-import { getErrorMessage } from '@/lib/utils'
 import { assetSchema } from '@/lib/validations/asset'
 import { fetchAssetStatus, fetchAssetTypes } from '@/services/api/asset'
-import { type ErrorResponse } from '@/types/ApiResponse'
 import { type Asset } from '@/types/Asset'
 
 type FormDataAsset = z.input<typeof assetSchema>
@@ -79,6 +78,106 @@ const cleanPayloadByType = (
   }
 
   return cleaned
+}
+
+const ASSET_ERROR_FIELD_MAP: Record<string, keyof FormDataAsset> = {
+  register_number: 'registerNumber',
+  serial_number: 'serialNumber',
+  line_number: 'lineNumber',
+  acquisition_date: 'acquisitionDate',
+  assurance_date: 'assuranceDate',
+  operational_system: 'operationalSystem',
+  type_id: 'typeId',
+  status_id: 'statusId',
+}
+
+const NON_FORM_ERROR_FIELDS = new Set(['general', 'code'])
+
+export const buildAssetPayload = (
+  data: FormDataAsset,
+): Record<string, unknown> => {
+  const acquisitionDate = data.acquisitionDate as Date | undefined
+  const assuranceDate = data.assuranceDate as Date | undefined
+  const dataCleaned = cleanPayloadByType(
+    JSON.parse(
+      JSON.stringify({
+        ...data,
+        acquisitionDate: acquisitionDate?.toISOString().split('T')[0],
+        assuranceDate: assuranceDate?.toISOString().split('T')[0],
+      }),
+    ),
+  )
+
+  dataCleaned.description = String(dataCleaned.description ?? '')
+    .trim()
+    .toUpperCase()
+  dataCleaned.supplier = String(dataCleaned.supplier ?? '')
+    .trim()
+    .toUpperCase()
+
+  const rawRegisterNumber =
+    dataCleaned.registerNumber != null
+      ? String(dataCleaned.registerNumber).trim()
+      : ''
+
+  if (rawRegisterNumber) {
+    const paddedRegisterNumber =
+      rawRegisterNumber.length < 10
+        ? rawRegisterNumber.padStart(10, '0')
+        : rawRegisterNumber
+    dataCleaned.registerNumber = paddedRegisterNumber
+    dataCleaned.code = paddedRegisterNumber
+  } else {
+    dataCleaned.registerNumber = null
+    dataCleaned.code = null
+  }
+
+  if (dataCleaned.imei) {
+    dataCleaned.imei = String(dataCleaned.imei)
+  }
+
+  return dataCleaned
+}
+
+export const handleAssetMutationError = (
+  error: AxiosError<unknown>,
+  setError: (
+    name: keyof FormDataAsset,
+    error: { type: string; message: string },
+  ) => void,
+  fallbackMessage: string,
+) => {
+  const status = error?.response?.status
+  if (status && status >= 500) {
+    notifications.show({
+      title: 'Erro',
+      message: fallbackMessage,
+      color: 'red',
+      autoClose: 5000,
+    })
+    return
+  }
+
+  const normalizedErrors = normalizeApiErrors(error?.response?.data)
+
+  normalizedErrors.forEach(({ field, error: message }) => {
+    const mappedField = ASSET_ERROR_FIELD_MAP[field] ?? field
+    if (!NON_FORM_ERROR_FIELDS.has(mappedField)) {
+      setError(mappedField as keyof FormDataAsset, {
+        type: 'custom',
+        message,
+      })
+    }
+  })
+
+  const friendlyMessage = normalizedErrors[0]?.error || fallbackMessage
+
+  notifications.show({
+    title: 'Erro',
+    message: friendlyMessage,
+    color: 'red',
+    autoClose: 5000,
+  })
 }
 
 const emptyAssetValues: FormDataAsset = {
@@ -284,20 +383,12 @@ export default function useAssetDetail(id: string | null) {
         autoClose: 5000,
       })
     },
-    onError: (error: AxiosError<ErrorResponse[]>) => {
-      const errors = error?.response?.data
-      errors?.forEach(({ field, error }) => {
-        formAsset.setError(field as keyof FormDataAsset, {
-          type: 'custom',
-          message: error,
-        })
-      })
-      notifications.show({
-        title: 'Erro',
-        message: 'Não foi possível editar o ativo',
-        color: 'red',
-        autoClose: 5000,
-      })
+    onError: (error: AxiosError<unknown>) => {
+      handleAssetMutationError(
+        error,
+        formAsset.setError,
+        'Não foi possível editar o ativo',
+      )
     },
   })
 
@@ -316,45 +407,17 @@ export default function useAssetDetail(id: string | null) {
       })
       navigate({ to: `/assets/edit/${data.id}` })
     },
-    onError: (error: AxiosError<ErrorResponse[]>) => {
-      const errorMessage = getErrorMessage(error?.response?.data)
-      if (typeof errorMessage === 'object') {
-        formAsset.setError(errorMessage.field as keyof FormDataAsset, {
-          type: 'custom',
-          message: errorMessage.error,
-        })
-      }
+    onError: (error: AxiosError<unknown>) => {
+      handleAssetMutationError(
+        error,
+        formAsset.setError,
+        'Não foi possível criar o ativo',
+      )
     },
   })
 
   const onSubmit = (data: FormDataAsset) => {
-    const acquisitionDate = data.acquisitionDate as Date | undefined
-    const assuranceDate = data.assuranceDate as Date | undefined
-    const dataCleaned = cleanPayloadByType(
-      JSON.parse(
-        JSON.stringify({
-          ...data,
-          acquisitionDate: acquisitionDate?.toISOString().split('T')[0],
-          assuranceDate: assuranceDate?.toISOString().split('T')[0],
-        }),
-      ),
-    )
-    dataCleaned.description = (dataCleaned.description as string)
-      .trim()
-      .toUpperCase()
-    dataCleaned.supplier = (dataCleaned.supplier as string).trim().toUpperCase()
-    dataCleaned.code = dataCleaned.registerNumber?.toString().padStart(10, '0')
-    if (dataCleaned.imei) {
-      dataCleaned.imei = dataCleaned.imei.toString()
-    }
-    if (
-      dataCleaned?.registerNumber &&
-      dataCleaned.registerNumber.toString().length < 10
-    ) {
-      dataCleaned.registerNumber = dataCleaned.registerNumber
-        ?.toString()
-        .padStart(10, '0')
-    }
+    const dataCleaned = buildAssetPayload(data)
 
     if (id) {
       mutateUpdateAsset(dataCleaned)

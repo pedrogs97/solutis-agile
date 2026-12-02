@@ -1,5 +1,33 @@
 # Histórico de Alterações do Projeto
 
+## [2026-12-02] - Correção: Erro ao Cadastrar Ativo sem Número de Patrimônio (`code: "0000000000"`) e Feedback de Erro na UI
+- **Descrição**: Investigação dos logs de produção (`solutis_manager_back/logs/2026-12-02.log`) e banco de dados identificou que o cadastro de ativos sem número de patrimônio (ex.: `HEADSET`, `typeId = '10'`) falhava com HTTP 400 (`Este Código já existe.`) porque o frontend aplicava `''.toString().padStart(10, '0')` gerando `code = "0000000000"`, colidindo com o ativo `#4594` previamente gravado com esse código. Além disso, o erro em formato de lista retornado pelo backend não era interpretado por `getErrorMessage`, exibindo apenas um toast genérico.
+- **Arquivos Alterados / Adicionados**:
+  - `solutis-agile-frontend/src/hooks/asset/useAssetDetail.ts`
+  - `solutis-agile-frontend/src/hooks/asset/useAssetDetail.test.ts`
+  - `solutis_manager_back/src/asset/service.py`
+  - `solutis_manager_back/src/tests/test_asset_create.py`
+  - `.spec/changes-log.md`
+- **Impacto / Mudanças principais**:
+  1. **Frontend (`useAssetDetail.ts`)**:
+     - Extraída a função `buildAssetPayload`, que envia `registerNumber: null` e `code: null` quando `registerNumber` estiver vazio ou composto apenas por espaços, eliminando a geração indevida de `"0000000000"`.
+     - Extraída a função `handleAssetMutationError` utilizando `normalizeApiErrors` (`@/lib/api-errors`), tratando arrays e objetos de erro da API, mapeando campos `snake_case` (como `register_number` → `registerNumber`), ignorando `setError` em campos ocultos (`code`, `general`) e exibindo toast amigável sem expor detalhes técnicos em erros HTTP 500+.
+  2. **Backend (`solutis_manager_back/src/asset/service.py`)**:
+     - Normalização defensiva em `AssetService.create_asset`: `code` e `register_number` em branco viram `None`, e `code == "0000000000"` sem `register_number` é normalizado para `None` (garantindo resiliência mesmo para clientes com cache antigo), mantendo a validação de unicidade para códigos legítimos.
+  3. **Testes Automatizados (TDD)**:
+     - Frontend: `useAssetDetail.test.ts` (8 testes passando) + checagem estática TypeScript (`tsc -b`).
+     - Backend: `test_asset_create.py` (3 testes passando em SQLite in-memory).
+
+## [2026-12-01] - Deploy Remoto: Módulo de Fornecedores, Relatório de Avaliação e Utilitários
+- **Descrição**: Commit (`883b8a5`), push para a branch `main` e deploy remoto executado com sucesso no servidor de produção `Solutis` (`172.21.3.225`), sincronizando o repositório remoto (`git checkout main && git pull origin main`) e reconstruindo os containers dos serviços com versão incrementada via `./deploy.sh`.
+- **Commit**: `883b8a5` (`feat: melhorias em fornecedores, relatorio de avaliacao e script de reconciliacao de ativos`)
+- **Containers Atualizados no Host**:
+  - `solutis-agile-frontend-prod` (`2.7.23` → `2.7.24`)
+  - `solutis-procurement-prod` (`2.18.10` → `2.18.11`)
+  - `solutis-report-prod` (`1.3.2` → `1.3.3`)
+- **Containers Mantidos (sem alteração de versão)**: `solutis-taskview-prod` (`0.1.9`), `solutis-sync-prod` (`0.1.4`), `solutis-manager-back-prod` (`1.26.21`), `solutis-flow-back-prod` (`0.1.3`).
+- **Status da Operação**: Sucesso total (exit code 0).
+
 ## [2026-11-30] - Regularização de Ativos Duplicados por Relançamento Patrimonial no TOTVS (Produção)
 - **Descrição**: Unificação, na base de produção do Agile (servidor `Solutis`), dos ativos duplicados porque o TOTVS excluiu e relançou os tombos **4117 a 4130** com novos códigos (6764–6777 → 6778–6791). Para cada tombo, foi mantido o registro antigo (com comodatos/histórico), o código TOTVS dele foi atualizado para o novo, e foram removidos o registro duplicado sem vínculos e o código obsoleto em `assets_totvs`. Isso também evita que o job de remoção de órfãos (`delete_asset_totvs`) apague ativos com comodato.
 - **Script** `.agents/scripts/reconcile_reloaded_assets.py` (reescrito):

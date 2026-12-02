@@ -285,18 +285,25 @@ class AssetService:
         self, data: NewAssetSchema, db_session: Session, authenticated_user: UserModel
     ) -> AssetSerializerSchema:
         """Creates new asset"""
+        normalized_register_number = (
+            data.register_number.strip() if data.register_number else None
+        ) or None
+        normalized_code = (data.code.strip() if data.code else None) or None
+        if not normalized_register_number and normalized_code == "0000000000":
+            normalized_code = None
+
         errors = []
         if (
-            data.code
+            normalized_code
             and db_session.query(AssetModel)
-            .filter(AssetModel.code == data.code)
+            .filter(AssetModel.code == normalized_code)
             .first()
         ):
             errors.append({"field": "code", "error": "Este Código já existe."})
         if (
-            data.register_number
+            normalized_register_number
             and db_session.query(AssetModel)
-            .filter(AssetModel.register_number == data.register_number)
+            .filter(AssetModel.register_number == normalized_register_number)
             .first()
         ):
             errors.append(
@@ -313,8 +320,8 @@ class AssetService:
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
 
-        if data.register_number:
-            register_number = data.register_number
+        if normalized_register_number:
+            register_number = normalized_register_number
         else:
             register_number = self.__generate_registration_number(db_session)
 
@@ -324,7 +331,7 @@ class AssetService:
         ) = self.__validate_nested(data, db_session)
 
         new_asset = AssetModel(
-            code=data.code,
+            code=normalized_code,
             register_number=register_number,
             description=data.description,
             supplier=data.supplier,
@@ -462,7 +469,7 @@ class AssetService:
 
         asset_list = asset_filters.filter(
             db_session.query(AssetModel)
-            .filter(AssetModel.active == True)
+            .filter(AssetModel.active.is_(True))
             .outerjoin(AssetTypeModel)
             .outerjoin(AssetStatusModel)
         ).order_by(desc(AssetModel.id))
@@ -473,7 +480,7 @@ class AssetService:
             )
             asset_list = (
                 db_session.query(AssetModel)
-                .filter(AssetModel.id.in_(list_ids), AssetModel.active == True)
+                .filter(AssetModel.id.in_(list_ids), AssetModel.active.is_(True))
                 .union(asset_list)
             )
 
